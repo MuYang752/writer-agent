@@ -259,11 +259,14 @@ class MsAgentAgent(BaseAgent):
 
         if self.config.missing_key():
             raise AgentError("请先在 .env 中配置 DASHSCOPE_API_KEY。")
+        if os.name == "nt" and not hasattr(os, "environb"):
+            # MS-Agent 1.3.0 imports environb from its MCP module without using it.
+            os.environb = {}
         try:
             from ms_agent import LLMAgent
             from omegaconf import OmegaConf
         except ImportError:
-            raise AgentError("无法导入 MS-Agent。请使用 Python 3.12 安装 requirements.txt。") from None
+            raise AgentError("无法导入 MS-Agent。请在项目虚拟环境中安装 requirements.txt。") from None
 
         class WritingAgent(LLMAgent):
             def _prepare_llm(self):

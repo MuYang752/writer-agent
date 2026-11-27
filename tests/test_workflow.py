@@ -74,6 +74,9 @@ class WorkflowTests(unittest.TestCase):
 
         class StubAgent:
             def __init__(self, **kwargs):
+                import os
+
+                assert hasattr(os, "environb")
                 calls.update(kwargs)
                 self.llm = None
 
