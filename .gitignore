@@ -10,6 +10,8 @@ env/
 .env
 .env.local
 *.key
+.pytest_cache/
+.streamlit/secrets.toml
 
 # ===== 编辑器 =====
 .vscode/

@@ -1,0 +1,7 @@
+type: llmagent
+llm:
+  service: openai
+max_chat_round: 1
+generation_config:
+  stream: false
+  max_tokens: 1600

@@ -38,7 +38,7 @@ def load_dotenv() -> None:
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
     if not os.path.exists(path):
         return
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8-sig") as fh:
         for raw in fh:
             line = raw.strip()
             if not line or line.startswith("#") or "=" not in line:
@@ -73,7 +73,7 @@ class AgentConfig:
     )
 
     def missing_key(self) -> bool:
-        return not self.api_key
+        return not self.api_key.strip()
 
 
 class AgentError(RuntimeError):
@@ -127,6 +127,8 @@ class OpenAICompatAgent(BaseAgent):
             self._client = OpenAI(
                 api_key=self.config.api_key,
                 base_url=self.config.base_url,
+                timeout=15.0,
+                max_retries=0,
             )
         return self._client
 
@@ -206,87 +208,98 @@ class OpenAICompatAgent(BaseAgent):
         ]
         messages.extend(history or [])
         messages.append({"role": "user", "content": message})
-        rsp = client.chat.completions.create(
-            model=self.config.model,
-            messages=messages,
-            temperature=self.config.temperature,
-        )
-        return rsp.choices[0].message.content or ""
+        try:
+            rsp = client.chat.completions.create(
+                model=self.config.model,
+                messages=messages,
+                temperature=self.config.temperature,
+                max_tokens=1600,
+            )
+            return rsp.choices[0].message.content or ""
+        except Exception as exc:
+            raise model_error(exc) from None
+        finally:
+            client.close()
+            self._client = None
+
+
+
+def model_error(exc: Exception) -> AgentError:
+    status = getattr(exc, "status_code", None)
+    if status in (401, 403):
+        return AgentError("模型拒绝请求。请检查 API Key、地域端点和模型权限。")
+    if status == 429:
+        return AgentError("模型服务达到限流或配额上限。请稍后重试。")
+    if status in (400, 404):
+        return AgentError("模型或请求配置不可用。请检查 MODEL_NAME 和地域端点。")
+    if isinstance(exc, TimeoutError) or type(exc).__name__ == "APITimeoutError":
+        return AgentError("模型响应超时。请稍后重试。")
+    return AgentError("模型连接或服务异常。请检查网络、依赖和模型配置后重试。")
 
 
 class MsAgentAgent(BaseAgent):
-    """基于 MS-Agent（``ms_agent.LLMAgent``）的实现。
-
-    对应课程第 07 讲 Ch3「ModelScope-Agent 概述与系统架构」。
-
-    注意：MS-Agent 1.x 用 YAML 配置驱动，依赖 ``ms-agent`` 包
-    （``pip install ms-agent``）。本类做了一层薄封装，把它的返回值
-    拉平成字符串，便于和 ``OpenAICompatAgent`` 互换。
-
-    如果你的环境里没有 ``ms_agent``，构造函数会抛 :class:`AgentError`，
-    提示改用 ``OpenAICompatAgent``——不会让整个程序崩掉。
-    """
+    """用 MS-Agent 1.3.0 的 LLMAgent 执行受限的单轮写作任务。"""
 
     name = "ms_agent"
 
     def __init__(self, config: Optional[AgentConfig] = None,
-                 registry: Optional[ToolRegistry] = None,
-                 agent_config_path: Optional[str] = None) -> None:
+                 registry: Optional[ToolRegistry] = None) -> None:
         load_dotenv()
         self.config = config or AgentConfig()
-        self.registry = registry or build_default_registry()
-        self.agent_config_path = agent_config_path or os.getenv("MS_AGENT_CONFIG", "")
-        self._agent = None
-
-    def _get_agent(self):
-        if self._agent is None:
-            try:
-                from ms_agent import LLMAgent
-            except ImportError as exc:
-                raise AgentError(
-                    "未安装 ms_agent。请执行 pip install ms-agent，"
-                    "或改用 backend='openai_compat'（依赖更少，推荐先用它跑通）。"
-                ) from exc
-            kwargs: Dict[str, Any] = {}
-            if self.agent_config_path:
-                kwargs["config"] = self.agent_config_path
-            self._agent = LLMAgent(**kwargs)
-        return self._agent
 
     def available_tools(self) -> List[str]:
-        return self.registry.names()
-
-    def _flatten(self, result: Any) -> str:
-        """把 MS-Agent 的消息列表压成纯文本。"""
-        if result is None:
-            return ""
-        if isinstance(result, str):
-            return result
-        chunks: List[str] = []
-        try:
-            for message in result:
-                content = getattr(message, "content", None)
-                if content is None and isinstance(message, dict):
-                    content = message.get("content")
-                if content:
-                    chunks.append(str(content))
-        except TypeError:
-            return str(result)
-        return "\n".join(chunks) if chunks else str(result)
+        return []
 
     def ask_with_tools(self, message: str) -> str:
-        agent = self._get_agent()
-        try:
-            import asyncio
-            result = asyncio.run(agent.run(message))
-        except RuntimeError:
-            # 已在事件循环里（例如 Streamlit 的情境）
-            import asyncio
-            result = asyncio.get_event_loop().run_until_complete(agent.run(message))
-        return self._flatten(result)
+        return self.chat(message)
 
     def chat(self, message: str, history: Optional[List[Dict[str, str]]] = None) -> str:
-        return self.ask_with_tools(message)
+        import asyncio
+        from pathlib import Path
+
+        if self.config.missing_key():
+            raise AgentError("请先在 .env 中配置 DASHSCOPE_API_KEY。")
+        try:
+            from ms_agent import LLMAgent
+            from omegaconf import OmegaConf
+        except ImportError:
+            raise AgentError("无法导入 MS-Agent。请使用 Python 3.12 安装 requirements.txt。") from None
+
+        class WritingAgent(LLMAgent):
+            def _prepare_llm(self):
+                super()._prepare_llm()
+                self.llm.client = self.llm.client.with_options(timeout=15.0, max_retries=0)
+
+            @staticmethod
+            def _log_output(content, tag):
+                # 课程任务的稿件草稿和事实素材留在 Streamlit 会话里。
+                pass
+
+        config = OmegaConf.create({
+            "llm": {
+                "model": self.config.model,
+                "openai_base_url": self.config.base_url,
+                "openai_api_key": self.config.api_key,
+            },
+            "generation_config": {"temperature": self.config.temperature},
+            "prompt": {"system": self.config.system_prompt},
+        })
+        try:
+            agent = WritingAgent(
+                config_dir_or_id=str(Path(__file__).with_name("writing.yaml")),
+                config=config, task="subtask", load_cache=False,
+            )
+            result = asyncio.run(agent.run(message))
+        except Exception as exc:
+            raise model_error(exc) from None
+        finally:
+            if "agent" in locals() and agent.llm is not None:
+                agent.llm.client.close()
+        for reply in reversed(result or []):
+            if reply.role == "assistant" and isinstance(reply.content, str):
+                if reply.content.strip():
+                    return reply.content
+        raise AgentError("模型没有返回正文。请重试。")
 
 
 def build_agent(backend: str = "openai_compat",
