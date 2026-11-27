@@ -21,28 +21,28 @@
 
 ## 三、技术栈
 
-Python 3.12、Streamlit、MS-Agent 1.3.0、DashScope OpenAI 兼容接口、OmegaConf、pytest、Git。项目从课程双后端骨架出发，保留统一接口和骨架工具层，补齐 MS-Agent 配置与写作流程。
+Python 3.11、Streamlit、MS-Agent 1.3.0、DashScope OpenAI 兼容接口、OmegaConf、pytest、Git。项目从课程双后端骨架出发，保留统一接口和骨架工具层，补齐 MS-Agent 配置与写作流程。
 
 ## 四、环境准备与运行
 
 ### 4.1 环境要求
 
-建议 Windows 10/11 与 Python 3.12，安装 Python 时勾选启动器。macOS/Linux 可用 Python 3.12 手动启动。首次下载依赖需要网络，在线生成需要可访问百炼且有对应地域及模型权限。
+Windows 实测环境为 Python 3.11.9。安装 Python 时建议勾选启动器。macOS/Linux 可用 Python 3.11 手动启动。首次下载依赖需要网络，在线生成需能访问百炼且具有对应地域及模型权限。
 
 ### 4.2 安装
 
 解压 ZIP，进入包含本 README 的 `writer-agent` 目录。Windows 可以双击 `start.cmd` 创建虚拟环境、安装依赖并启动。手动安装执行以下命令。
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-macOS/Linux 执行 `python3.12 -m venv .venv`，再执行 `.venv/bin/python -m pip install -r requirements.txt`。
+macOS/Linux 执行 `python3.11 -m venv .venv`，再执行 `.venv/bin/python -m pip install -r requirements.txt`。
 
 ### 4.3 配置
 
-在线使用时，复制 `.env.example` 为 `.env`，将自己的百炼密钥写在本地。Windows 用 `Copy-Item .env.example .env`，macOS/Linux 用 `cp .env.example .env`。
+首次在线使用时，复制 `.env.example` 为 `.env`，将自己的百炼密钥写在本地。Windows 用 `Copy-Item .env.example .env`，macOS/Linux 用 `cp .env.example .env`。已有配置可以直接复用。
 
 | 环境变量 | 用途 |
 |---|---|
@@ -62,12 +62,14 @@ macOS/Linux 执行 `python3.12 -m venv .venv`，再执行 `.venv/bin/python -m p
 ```
 
 浏览器地址通常为 `http://localhost:8501`。终端按 Ctrl+C 退出。现场可在装好依赖后使用手动启动方式。
+Windows 的 MS-Agent 导入兼容处理已写入共用后端，网页和命令行会自动使用。
 
 ### 4.5 验证是否跑通
 
 - **离线页面**：选择“离线 · 固定演示样例” → “载入固定示例” → 修改正文 → 下载 Markdown 并核对修改。
 - **在线页面**：选择“MS-Agent · 在线生成” → “填入校园旧书交换示例” → “生成稿件” → 核对编辑区、事实清单和下载结果。
-- **终端检查**：`python -X utf8 smoke.py` 运行无需第三方包的离线验证，`python -X utf8 smoke.py --live` 运行真实 MS-Agent 验证。离线实跑输出标题为“周五来图书馆，给旧书找一位新读者”，结尾显示“验证通过（离线）”及本次耗时。在线调用需在配置完成的机器验收。
+- **终端检查**：Windows 在项目目录运行 `.\.venv\Scripts\python.exe -X utf8 smoke.py --live`。macOS/Linux 将解释器换为 `.venv/bin/python`。去掉 `--live` 可运行离线验证。
+- **验收记录**：组员在 Windows PowerShell 使用 MS-Agent 与百炼实测生成公众号稿件，耗时 9348.67 ms。截图、自动化结果及真实网页复测状态详见 [验收记录](docs/07_验收记录.md)。
 
 ## 五、目录结构
 
@@ -114,7 +116,7 @@ Streamlit 负责表单和下载，MS-Agent 执行在线生成，OmegaConf 提供
 
 ## 八、测试
 
-安装依赖后执行 `python -m pytest -q`。无第三方依赖时，执行 `python -m unittest discover -s tests -v` 验证写作业务，再执行 `python -X utf8 smoke.py`。在线验证用 `--live`，并检查学校网络和百炼配额。
+安装依赖后在 Windows 执行 `.\.venv\Scripts\python.exe -m pytest -q`。macOS/Linux 使用 `.venv/bin/python` 执行同样命令。页面自动化以固定模型应答检查生成、编辑和导出，真实百炼验证使用 `smoke.py --live` 或页面的默认在线模式。
 
 ## 九、AI 协作披露（摘要）
 
