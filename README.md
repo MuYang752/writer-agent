@@ -69,7 +69,7 @@ Windows 的 MS-Agent 导入兼容处理已写入共用后端，网页和命令�
 - **离线页面**：选择“离线 · 固定演示样例” → “载入固定示例” → 修改正文 → 下载 Markdown 并核对修改。
 - **在线页面**：选择“MS-Agent · 在线生成” → “填入校园旧书交换示例” → “生成稿件” → 核对编辑区、事实清单和下载结果。
 - **终端检查**：Windows 在项目目录运行 `.\.venv\Scripts\python.exe -X utf8 smoke.py --live`。macOS/Linux 将解释器换为 `.venv/bin/python`。去掉 `--live` 可运行离线验证。
-- **验收记录**：组员在 Windows PowerShell 使用 MS-Agent 与百炼实测生成公众号稿件，耗时 9348.67 ms。截图、自动化结果及真实网页复测状态详见 [验收记录](docs/07_验收记录.md)。
+- **验收记录**：Windows PowerShell 真实生成耗时 **9348.67 ms**。另一次用 `start.cmd` 启动的网页实测耗时 **10.50 秒**，已确认下载的 Markdown 保留修改后的标题。截图、导出文件和解压后测试结果见 [验收记录](docs/07_验收记录.md)。
 
 ## 五、目录结构
 
